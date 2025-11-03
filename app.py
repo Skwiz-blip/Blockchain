@@ -5,7 +5,7 @@ from database import get_db
 import hashlib
 import time
 from typing import Optional
-from ecdsa import SigningKey, VerifyingKey, SECP256k1, BadSignatureError
+import ecdsa
 import binascii
 
 app = FastAPI()
@@ -52,15 +52,25 @@ def simple_hash(text: str) -> str:
 
 
 def verify_signature(public_key: str, signature: str, message: str) -> bool:
-    """Verify transaction signature"""
+    """Verify transaction signature using ECDSA"""
     try:
-        # Pour cette démo, on simplifie la vérification
-        # Dans une vraie blockchain, utilisez ecdsa ou cryptography
-        return len(signature) > 10  # Simple check
-    except Exception as e:
-        print(f"Signature verification error: {e}")
-        return False
+        from ecdsa import VerifyingKey, SECP256k1, BadSignatureError
+        import hashlib
 
+        # Reconstituer la clé publique
+        vk = VerifyingKey.from_string(bytes.fromhex(public_key), curve=SECP256k1)
+
+        # Hash du message
+        message_hash = hashlib.sha256(message.encode()).digest()
+
+        # Vérifier la signature
+        vk.verify(bytes.fromhex(signature), message_hash)
+
+        return True
+
+    except (BadSignatureError, ValueError, Exception) as e:
+        print(f"Signature verification failed: {e}")
+        return False
 
 def calculate_block_hash(index: int, timestamp: int, transactions: list, previous_hash: str, nonce: int) -> str:
     """Calculate block hash"""
