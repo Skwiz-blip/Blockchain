@@ -1,8 +1,8 @@
 import time
+import hashlib
 from database import get_db
 import schedule
 import logging
-from services.mining import mining_service
 
 # Configuration du logging
 logging.basicConfig(
@@ -14,16 +14,24 @@ logger = logging.getLogger(__name__)
 db = get_db()
 
 # ==================== CONFIGURATION ====================
-MINING_DIFFICULTY = 3
+MINING_DIFFICULTY = 3  # Ajustez selon la puissance du serveur (2-4)
 CHECK_INTERVAL = 30  # Vérifier toutes les 30 secondes
 AUTO_MINE_ENABLED = True
+MINING_REWARD = 50.0
+
+
+# ==================== HELPER FUNCTIONS ====================
+def calculate_block_hash(index: int, timestamp: int, transactions: list, previous_hash: str, nonce: int) -> str:
+    """Calculate block hash"""
+    block_string = str(index) + str(timestamp) + str(transactions) + previous_hash + str(nonce)
+    return hashlib.sha256(block_string.encode()).hexdigest()
 
 
 # ==================== MINING FUNCTION ====================
 def mine_pending_transactions():
-    """Mine automatiquement les transactions en attente"""
+    """Mine pending transactions automatically"""
     try:
-        # Vérifier s'il y a des transactions en attente
+        # Check for pending transactions
         pending = db.table("transactions").select("*").eq("status", "pending").execute()
 
         if not pending.data:
@@ -32,20 +40,64 @@ def mine_pending_transactions():
 
         logger.info(f"Found {len(pending.data)} pending transactions. Starting mining...")
 
-        # Utiliser le service de minage unifié
-        result = mining_service.mine_pending_transactions(
-            difficulty=MINING_DIFFICULTY,
-            timeout=300  # 5 minutes
-        )
+        # Get last block
+        last_block = db.table("blocks").select("*").order("index", desc=True).limit(1).execute()
 
-        if result["success"]:
-            logger.info(f"✅ Block mined successfully!")
-            logger.info(f"   Hash: {result['block']['hash']}")
-            logger.info(f"   Nonce: {result['nonce']}")
-            logger.info(f"   Time: {result['mining_time']:.2f}s")
-            logger.info(f"   Transactions: {result['transactions_count']}")
+        if last_block.data:
+            index = last_block.data[0]["index"] + 1
+            previous_hash = last_block.data[0]["hash"]
         else:
-            logger.warning(f"⚠️  Mining failed: {result['message']}")
+            index = 0
+            previous_hash = "0"
+
+        # Prepare transactions (no miner reward in auto-mining)
+        transactions_to_mine = list(pending.data)
+
+        # Proof of Work
+        timestamp = int(time.time())
+        nonce = 0
+        start_time = time.time()
+
+        logger.info(f"⛏️  Mining block {index} with difficulty {MINING_DIFFICULTY}...")
+
+        while True:
+            block_hash = calculate_block_hash(index, timestamp, transactions_to_mine, previous_hash, nonce)
+
+            if block_hash.startswith('0' * MINING_DIFFICULTY):
+                break
+
+            nonce += 1
+
+            # Log progress every 100000 attempts
+            if nonce % 100000 == 0:
+                logger.info(f"Mining attempt: {nonce}")
+
+            # Timeout after 5 minutes
+            if time.time() - start_time > 300:
+                logger.error("Mining timeout after 5 minutes")
+                return
+
+        mining_time = time.time() - start_time
+
+        # Save block
+        block_result = db.table("blocks").insert({
+            "index": index,
+            "timestamp": timestamp,
+            "transactions": transactions_to_mine,
+            "previous_hash": previous_hash,
+            "nonce": nonce,
+            "hash": block_hash
+        }).execute()
+
+        # Confirm transactions
+        for tx in pending.data:
+            db.table("transactions").update({"status": "confirmed"}).eq("id", tx["id"]).execute()
+
+        logger.info(f"✅ Block {index} mined successfully!")
+        logger.info(f"   Hash: {block_hash}")
+        logger.info(f"   Nonce: {nonce}")
+        logger.info(f"   Time: {mining_time:.2f}s")
+        logger.info(f"   Transactions: {len(pending.data)}")
 
     except Exception as e:
         logger.error(f"❌ Mining error: {str(e)}")
@@ -53,20 +105,21 @@ def mine_pending_transactions():
 
 # ==================== WORKER LOOP ====================
 def run_worker():
-    """Lance le worker de minage"""
-    logger.info("🚀 Blockchain Mining Worker Started")
+    """Run the mining worker"""
+    logger.info("=" * 60)
+    logger.info("🚀 Surf Chain Mining Worker Started")
     logger.info(f"   Difficulty: {MINING_DIFFICULTY}")
     logger.info(f"   Check Interval: {CHECK_INTERVAL}s")
     logger.info(f"   Auto-mine: {AUTO_MINE_ENABLED}")
-    logger.info("=" * 50)
+    logger.info("=" * 60)
 
-    # Planifier la vérification périodique
+    # Schedule periodic checks
     schedule.every(CHECK_INTERVAL).seconds.do(mine_pending_transactions)
 
-    # Première vérification immédiate
+    # First check immediately
     mine_pending_transactions()
 
-    # Boucle principale
+    # Main loop
     while True:
         try:
             schedule.run_pending()

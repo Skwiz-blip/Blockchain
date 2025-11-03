@@ -11,13 +11,7 @@ class CryptoService:
     """Service de gestion des clés et signatures cryptographiques"""
     
     @staticmethod
-    def generate_keypair() -> Tuple[str, str]:
-        """
-        Génère une paire de clés ECDSA (comme Bitcoin)
-        
-        Returns:
-            Tuple[private_key_hex, public_key_hex]
-        """
+    def generate_keypair() -> Tuple[str, str]: 
         # Générer clé privée
         private_key = SigningKey.generate(curve=SECP256k1)
         public_key = private_key.get_verifying_key()
@@ -29,17 +23,7 @@ class CryptoService:
         return private_key_hex, public_key_hex
     
     @staticmethod
-    def sign_transaction(private_key_hex: str, transaction_data: dict) -> str:
-        """
-        Signe une transaction avec la clé privée
-        
-        Args:
-            private_key_hex: Clé privée en hexadécimal
-            transaction_data: Dictionnaire contenant from_address, to_address, amount, timestamp
-            
-        Returns:
-            Signature en hexadécimal
-        """
+    def sign_transaction(private_key_hex: str, transaction_data: dict) -> str: 
         try:
             # Reconstituer la clé privée
             private_key = SigningKey.from_string(
@@ -59,18 +43,7 @@ class CryptoService:
             raise ValueError(f"Erreur lors de la signature: {str(e)}")
     
     @staticmethod
-    def verify_signature(public_key_hex: str, transaction_data: dict, signature_hex: str) -> bool:
-        """
-        Vérifie qu'une signature est valide (n'importe qui peut vérifier)
-        
-        Args:
-            public_key_hex: Clé publique de l'expéditeur
-            transaction_data: Données de la transaction
-            signature_hex: Signature à vérifier
-            
-        Returns:
-            True si signature valide, False sinon
-        """
+    def verify_signature(public_key_hex: str, transaction_data: dict, signature_hex: str) -> bool: 
         try:
             # Reconstituer la clé publique
             public_key = VerifyingKey.from_string(
@@ -91,11 +64,7 @@ class CryptoService:
             return False
     
     @staticmethod
-    def _create_transaction_message(transaction_data: dict) -> str:
-        """
-        Crée le message à signer/vérifier à partir des données de transaction
-        Format: from_address|to_address|amount|timestamp
-        """
+    def _create_transaction_message(transaction_data: dict) -> str: 
         return (
             f"{transaction_data['from_address']}|"
             f"{transaction_data['to_address']}|"
@@ -104,12 +73,7 @@ class CryptoService:
         )
     
     @staticmethod
-    def public_key_to_address(public_key_hex: str) -> str:
-        """
-        Convertit une clé publique en adresse (hash simplifié)
-        Dans Bitcoin réel: Base58Check(RIPEMD160(SHA256(pubkey)))
-        Ici: version simplifiée avec SHA256
-        """
+    def public_key_to_address(public_key_hex: str) -> str: 
         pubkey_bytes = bytes.fromhex(public_key_hex)
         hash1 = hashlib.sha256(pubkey_bytes).digest()
         hash2 = hashlib.sha256(hash1).hexdigest()
@@ -128,8 +92,7 @@ class CryptoService:
             return False
     
     @staticmethod
-    def get_public_from_private(private_key_hex: str) -> str:
-        """Récupère la clé publique depuis la clé privée"""
+    def get_public_from_private(private_key_hex: str) -> str: 
         try:
             private_key = SigningKey.from_string(
                 bytes.fromhex(private_key_hex),
